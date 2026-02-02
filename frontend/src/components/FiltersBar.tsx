@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 
 import { METRICS, YEARS } from "../lib/constants";
 import { KabkotaRow } from "../lib/useDashboardData";
@@ -34,6 +35,24 @@ export default function FiltersBar({
   exportUrl,
   extraControls,
 }: FiltersBarProps) {
+  const filteredKabkota = useMemo(() => {
+    if (tipe === "kota") {
+      return kabkotaOptions.filter((row) => row.nama_kabupaten_kota.startsWith("KOTA "));
+    }
+    if (tipe === "kabupaten") {
+      return kabkotaOptions.filter((row) => row.nama_kabupaten_kota.startsWith("KABUPATEN "));
+    }
+    return kabkotaOptions;
+  }, [kabkotaOptions, tipe]);
+
+  useEffect(() => {
+    if (!kabkotaCode) return;
+    const exists = filteredKabkota.some((row) => String(row.kode_kabupaten_kota) === String(kabkotaCode));
+    if (!exists) {
+      setKabkotaCode(null);
+    }
+  }, [filteredKabkota, kabkotaCode, setKabkotaCode]);
+
   return (
     <div className="controls">
       <select value={year} onChange={(e) => setYear(Number(e.target.value))}>
@@ -59,7 +78,7 @@ export default function FiltersBar({
       </select>
       <select value={kabkotaCode || ""} onChange={(e) => setKabkotaCode(e.target.value || null)}>
         <option value="">Semua Kab/Kota</option>
-        {kabkotaOptions.map((row) => (
+        {filteredKabkota.map((row) => (
           <option key={row.kode_kabupaten_kota} value={row.kode_kabupaten_kota}>
             {row.nama_kabupaten_kota}
           </option>

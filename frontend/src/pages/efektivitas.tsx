@@ -11,6 +11,13 @@ function formatFloat(value: number, digits = 3) {
   return value.toFixed(digits);
 }
 
+function ratioClass(ratio: number | null | undefined) {
+  if (ratio === null || ratio === undefined) return "";
+  if (ratio < 0) return "text-pos";
+  if (ratio > 0) return "text-neg";
+  return "text-neutral";
+}
+
 export default function Efektivitas() {
   const {
     year,
@@ -50,6 +57,16 @@ export default function Efektivitas() {
           <h3>Efektivitas (Delta Kemiskinan / Delta PKH)</h3>
         </div>
         <div className="card">
+          <div className="note">
+            Cara baca:
+            <br />- Delta PKH: perubahan jumlah penerima PKH dibanding tahun sebelumnya (positif = naik).
+            <br />- Delta Kemiskinan: perubahan % kemiskinan dibanding tahun sebelumnya (negatif = kemiskinan turun).
+            <br />- Rasio = Delta Kemiskinan ÷ Delta PKH.
+            <br />Interpretasi cepat:
+            <br />- Rasio negatif + Delta PKH positif = indikasi PKH naik bersamaan dengan kemiskinan turun.
+            <br />- Rasio positif + Delta PKH positif = kemiskinan naik walau PKH naik (indikasi belum efektif / ada faktor lain).
+            <br />Catatan: ini indikator arah, bukan bukti sebab-akibat.
+          </div>
           <div className="table-wrap">
             <table className="table">
               <thead>
@@ -64,9 +81,17 @@ export default function Efektivitas() {
                 {effectiveness.map((row) => (
                   <tr key={row.tahun}>
                     <td>{row.tahun}</td>
-                    <td>{row.delta_pkh !== null && row.delta_pkh !== undefined ? formatNumber(Math.round(row.delta_pkh)) : "-"}</td>
-                    <td>{row.delta_kemiskinan !== null && row.delta_kemiskinan !== undefined ? formatFloat(row.delta_kemiskinan) : "-"}</td>
-                    <td>{row.ratio !== null && row.ratio !== undefined ? formatFloat(row.ratio, 6) : "-"}</td>
+                    <td>
+                      {row.delta_pkh !== null && row.delta_pkh !== undefined ? formatNumber(Math.round(row.delta_pkh)) : "-"}
+                    </td>
+                    <td>
+                      {row.delta_kemiskinan !== null && row.delta_kemiskinan !== undefined
+                        ? formatFloat(row.delta_kemiskinan)
+                        : "-"}
+                    </td>
+                    <td className={ratioClass(row.ratio)}>
+                      {row.ratio !== null && row.ratio !== undefined ? formatFloat(row.ratio, 6) : "-"}
+                    </td>
                   </tr>
                 ))}
               </tbody>

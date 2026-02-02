@@ -224,6 +224,8 @@ def compare_methods_by_kabkota(
         actual = test[value_col].astype(float).values[:test_years]
         if actual.size == 0:
             continue
+        if not np.all(np.isfinite(actual)):
+            continue
 
         series_used += 1
         per_kab_scores: list[dict[str, Any]] = []
@@ -237,6 +239,8 @@ def compare_methods_by_kabkota(
                 continue
 
             y_pred = np.array(_clip(y_pred, clip_min, clip_max), dtype=float)
+            if not np.all(np.isfinite(y_pred)):
+                continue
             diff = y_pred - actual
             rmse = float(np.sqrt(np.mean(diff**2)))
             mae = float(np.mean(np.abs(diff)))
@@ -273,10 +277,10 @@ def compare_methods_by_kabkota(
     best_rmse = None
 
     for method in methods:
-        rmse_list = metrics[method]["rmse"]
-        mae_list = metrics[method]["mae"]
-        mape_list = metrics[method]["mape"]
-        if not rmse_list:
+        rmse_list = [x for x in metrics[method]["rmse"] if np.isfinite(x)]
+        mae_list = [x for x in metrics[method]["mae"] if np.isfinite(x)]
+        mape_list = [x for x in metrics[method]["mape"] if np.isfinite(x)]
+        if not rmse_list or not mae_list or not mape_list:
             continue
 
         rmse_mean = float(np.mean(rmse_list))

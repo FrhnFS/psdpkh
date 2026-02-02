@@ -15,6 +15,10 @@ function formatFloat(value: number, digits = 2) {
   return value.toFixed(digits);
 }
 
+function formatRibuToOrang(valueRibu: number) {
+  return formatNumber(Math.round(valueRibu * 1000));
+}
+
 export default function Home() {
   const {
     year,
@@ -155,8 +159,10 @@ export default function Home() {
         </div>
         <div className="hero-card">
           <div className="kpi">
-            <span className="badge">Total Miskin (ribu)</span>
-            <div className="kpi-value">{summary ? formatFloat(summary.total_penduduk_miskin_ribu, 2) : "-"}</div>
+            <span className="badge">Total Miskin (orang)</span>
+            <div className="kpi-value">
+              {summary ? formatRibuToOrang(summary.total_penduduk_miskin_ribu) : "-"}
+            </div>
           </div>
         </div>
       </section>
@@ -249,7 +255,7 @@ export default function Home() {
                   <th>Tahun</th>
                   <th>PKH</th>
                   <th>Kemiskinan %</th>
-                  <th>Miskin (ribu)</th>
+                  <th>Miskin (orang)</th>
                 </tr>
               </thead>
               <tbody>
@@ -263,7 +269,7 @@ export default function Home() {
                       <td>{row.year}</td>
                       <td>{formatNumber(row.total_penerima_pkh)}</td>
                       <td>{formatFloat(row.rata_persen_kemiskinan, 2)}</td>
-                      <td>{formatFloat(row.total_penduduk_miskin_ribu, 2)}</td>
+                      <td>{formatRibuToOrang(row.total_penduduk_miskin_ribu)}</td>
                     </tr>
                   ))
                 )}
@@ -303,10 +309,10 @@ export default function Home() {
                     <td>{formatFloat((compareNextYear.predKemiskinan ?? 0) - compareNextYear.actualKemiskinan, 2)}</td>
                   </tr>
                   <tr>
-                    <td>Miskin (ribu)</td>
-                    <td>{formatFloat(compareNextYear.actualAbs, 2)}</td>
-                    <td>{formatFloat(compareNextYear.predAbs ?? 0, 2)}</td>
-                    <td>{formatFloat((compareNextYear.predAbs ?? 0) - compareNextYear.actualAbs, 2)}</td>
+                    <td>Miskin (orang)</td>
+                    <td>{formatRibuToOrang(compareNextYear.actualAbs)}</td>
+                    <td>{formatRibuToOrang(compareNextYear.predAbs ?? 0)}</td>
+                    <td>{formatRibuToOrang((compareNextYear.predAbs ?? 0) - compareNextYear.actualAbs)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -335,7 +341,7 @@ export default function Home() {
                   <th>Tahun</th>
                   <th>PKH</th>
                   <th>Kemiskinan %</th>
-                  <th>Miskin (ribu)</th>
+                  <th>Miskin (orang)</th>
                 </tr>
               </thead>
               <tbody>
@@ -349,7 +355,7 @@ export default function Home() {
                       <td>{row.tahun}</td>
                       <td>{formatNumber(Math.round(row.value))}</td>
                       <td>{formatFloat(predictionSummary.kemiskinan[idx]?.value ?? 0, 2)}</td>
-                      <td>{formatFloat(predictionSummary.kemiskinan_abs[idx]?.value ?? 0, 2)}</td>
+                      <td>{formatRibuToOrang(predictionSummary.kemiskinan_abs[idx]?.value ?? 0)}</td>
                     </tr>
                   ))
                 )}

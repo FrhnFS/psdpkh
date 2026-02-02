@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { useRouter } from "next/router";
+import { useState } from "react";
 
 const mainLinks = [
   { href: "/", label: "Ringkasan" },
   { href: "/peta", label: "Peta" },
+  { href: "/efektivitas", label: "Uji Efektivitas" },
   { href: "/prediksi", label: "Prediksi" },
 ];
 
 const advancedLinks = [
   { href: "/analisis", label: "Analisis" },
   { href: "/perbandingan", label: "Perbandingan" },
-  { href: "/efektivitas", label: "Efektivitas" },
 ];
 
 type SidebarProps = {
@@ -37,45 +38,69 @@ function CloseIcon() {
 
 export default function Sidebar({ isOpen, onToggle, onNavigate }: SidebarProps) {
   const router = useRouter();
+  const [openAdvanced, setOpenAdvanced] = useState(false);
   return (
     <aside className={`sidebar ${isOpen ? "open" : "collapsed"}`}>
-      <div className="sidebar-header">
-        <div className="sidebar-title">PKH Dashboard</div>
-        <button
-          className="sidebar-toggle"
-          type="button"
-          onClick={onToggle}
-          aria-label={isOpen ? "Tutup sidebar" : "Buka sidebar"}
-          title={isOpen ? "Tutup sidebar" : "Buka sidebar"}
-        >
-          {isOpen ? <CloseIcon /> : <MenuIcon />}
-        </button>
+      <div className="sidebar-inner">
+        <div className="sidebar-header">
+          <div className="sidebar-title">PKH Dashboard</div>
+          <button
+            className="sidebar-toggle"
+            type="button"
+            onClick={onToggle}
+            aria-label={isOpen ? "Tutup menu" : "Buka menu"}
+            title={isOpen ? "Tutup menu" : "Buka menu"}
+          >
+            {isOpen ? <CloseIcon /> : <MenuIcon />}
+          </button>
+        </div>
+        <div className="nav-groups">
+          <nav className="sidebar-nav">
+            {mainLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => {
+                  setOpenAdvanced(false);
+                  onNavigate?.();
+                }}
+                className={router.pathname === link.href ? "active" : ""}
+              >
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+          <div className={`nav-dropdown ${openAdvanced ? "open" : ""}`}>
+            <button
+              type="button"
+              className="nav-trigger"
+              aria-haspopup="true"
+              aria-expanded={openAdvanced}
+              onClick={() => setOpenAdvanced((prev) => !prev)}
+            >
+              Analitik
+              <span className="chevron" aria-hidden="true">
+                ▼
+              </span>
+            </button>
+            <div className="nav-menu" role="menu">
+              {advancedLinks.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => {
+                    setOpenAdvanced(false);
+                    onNavigate?.();
+                  }}
+                  className={router.pathname === link.href ? "active" : ""}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
-      <nav className="sidebar-nav">
-        {mainLinks.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            onClick={onNavigate}
-            className={router.pathname === link.href ? "active" : ""}
-          >
-            {link.label}
-          </Link>
-        ))}
-      </nav>
-      <div className="sidebar-section-title">Lanjutan</div>
-      <nav className="sidebar-nav advanced">
-        {advancedLinks.map((link) => (
-          <Link
-            key={link.href}
-            href={link.href}
-            onClick={onNavigate}
-            className={router.pathname === link.href ? "active" : ""}
-          >
-            {link.label}
-          </Link>
-        ))}
-      </nav>
     </aside>
   );
 }

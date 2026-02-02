@@ -43,20 +43,6 @@ export default function Layout({ children }: LayoutProps) {
         aria-hidden="true"
       />
       <section className="content">
-        <div className="mobile-topbar">
-          <button
-            className="sidebar-toggle"
-            type="button"
-            onClick={() => setIsOpen(true)}
-            aria-label="Buka sidebar"
-            title="Buka sidebar"
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </button>
-          <span className="mobile-title">PKH Dashboard</span>
-        </div>
         {children}
       </section>
     </main>

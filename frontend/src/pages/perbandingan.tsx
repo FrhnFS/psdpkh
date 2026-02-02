@@ -12,6 +12,16 @@ function formatNumber(value: number) {
   return new Intl.NumberFormat("id-ID").format(value);
 }
 
+function formatRibuToOrang(valueRibu: number) {
+  return formatNumber(Math.round(valueRibu * 1000));
+}
+
+function formatCompareValue(metricValue: string, value: number) {
+  if (metricValue === "kemiskinan_abs") return formatRibuToOrang(value);
+  if (metricValue === "pkh") return formatNumber(Math.round(value));
+  return formatFloat(value, 2);
+}
+
 export default function Perbandingan() {
   const {
     year,
@@ -97,9 +107,9 @@ export default function Perbandingan() {
                 {compareYears.slice(0, 12).map((row) => (
                   <tr key={row.kode_kabupaten_kota}>
                     <td>{row.nama_kabupaten_kota}</td>
-                    <td>{formatFloat(row.value_a, 2)}</td>
-                    <td>{formatFloat(row.value_b, 2)}</td>
-                    <td>{formatFloat(row.delta, 2)}</td>
+                    <td>{formatCompareValue(compareMetric, row.value_a)}</td>
+                    <td>{formatCompareValue(compareMetric, row.value_b)}</td>
+                    <td>{formatCompareValue(compareMetric, row.delta)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -119,7 +129,7 @@ export default function Perbandingan() {
                   <div className="bar-track">
                     <div className={`bar-fill ${row.delta >= 0 ? "pos" : "neg"}`} style={{ width: `${width}%` }} />
                   </div>
-                  <span>{formatFloat(row.delta, 2)}</span>
+                  <span>{formatCompareValue(compareMetric, row.delta)}</span>
                 </div>
               );
             })}
@@ -139,7 +149,7 @@ export default function Perbandingan() {
                   <th>Kab/Kota</th>
                   <th>PKH</th>
                   <th>Kemiskinan %</th>
-                  <th>Miskin (ribu)</th>
+                  <th>Miskin (orang)</th>
                 </tr>
               </thead>
               <tbody>
@@ -148,7 +158,7 @@ export default function Perbandingan() {
                     <td>{row.nama_kabupaten_kota}</td>
                     <td>{formatNumber(Math.round(row.jumlah_penerima_manfaat))}</td>
                     <td>{row.persentase_penduduk_miskin ? row.persentase_penduduk_miskin.toFixed(2) : "-"}</td>
-                    <td>{row.jumlah_penduduk_miskin ? row.jumlah_penduduk_miskin.toFixed(2) : "-"}</td>
+                    <td>{row.jumlah_penduduk_miskin ? formatRibuToOrang(row.jumlah_penduduk_miskin) : "-"}</td>
                   </tr>
                 ))}
               </tbody>

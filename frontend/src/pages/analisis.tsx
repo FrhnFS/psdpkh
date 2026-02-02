@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 
 import Layout from "../components/Layout";
 import FiltersBar from "../components/FiltersBar";
@@ -39,6 +39,48 @@ export default function Analisis() {
   const scatterMinY = scatterY.length ? Math.min(...scatterY) : 0;
   const scatterMaxY = scatterY.length ? Math.max(...scatterY) : 1;
 
+  const correlationSummary = useMemo(() => {
+    if (correlation?.r === null || correlation?.r === undefined) return null;
+    const r = correlation.r;
+    const abs = Math.abs(r);
+    const strength =
+      abs < 0.2
+        ? "sangat lemah"
+        : abs < 0.4
+          ? "lemah"
+          : abs < 0.6
+            ? "sedang"
+            : abs < 0.8
+              ? "kuat"
+              : "sangat kuat";
+    const direction = r > 0 ? "positif" : r < 0 ? "negatif" : "netral";
+    return { r, strength, direction };
+  }, [correlation?.r]);
+
+  const regressionSummary = useMemo(() => {
+    if (regression?.r2 === null || regression?.r2 === undefined) return null;
+    const r2 = regression.r2;
+    const quality =
+      r2 < 0.2
+        ? "rendah"
+        : r2 < 0.4
+          ? "cukup"
+          : r2 < 0.6
+            ? "sedang"
+            : r2 < 0.8
+              ? "baik"
+              : "sangat baik";
+    const slopeNote =
+      regression?.slope === null || regression?.slope === undefined
+        ? null
+        : regression.slope > 0
+          ? "PKH naik → kemiskinan cenderung naik"
+          : regression.slope < 0
+            ? "PKH naik → kemiskinan cenderung turun"
+            : "PKH naik → kemiskinan relatif stabil";
+    return { r2, quality, slopeNote };
+  }, [regression?.r2, regression?.slope]);
+
   return (
     <Layout>
       <PageHeader
@@ -63,6 +105,9 @@ export default function Analisis() {
         <div className="card">
           <div className="section-title">
             <h3>Scatter PKH vs Kemiskinan</h3>
+          </div>
+          <div className="note">
+            Setiap titik mewakili kab/kota. Sumbu X = jumlah penerima PKH, sumbu Y = persentase kemiskinan.
           </div>
           {scatter.length > 0 ? (
             <>
@@ -107,6 +152,9 @@ export default function Analisis() {
         <div className="card">
           <div className="section-title">
             <h3>Insight Otomatis (2017-2024)</h3>
+          </div>
+          <div className="note">
+            Ringkasan perubahan terbesar untuk membantu fokus wilayah prioritas.
           </div>
           {insights ? (
             <>
@@ -158,6 +206,14 @@ export default function Analisis() {
             N = {correlation?.n ?? "-"} | r =
             {correlation?.r !== null && correlation?.r !== undefined ? formatFloat(correlation.r, 3) : "-"}
           </p>
+          {correlationSummary ? (
+            <div className="note">
+              Hubungan {correlationSummary.direction} dengan kekuatan {correlationSummary.strength}. r mendekati 0
+              berarti hubungan lemah.
+            </div>
+          ) : (
+            <div className="note">r berada di rentang -1 sampai 1; semakin dekat ke 0, hubungan makin lemah.</div>
+          )}
         </div>
         <div className="card">
           <div className="section-title">
@@ -174,6 +230,13 @@ export default function Analisis() {
               ? formatFloat(regression.p_value, 6)
               : "-"}
           </p>
+          {regressionSummary ? (
+            <div className="note">
+              Kualitas model {regressionSummary.quality}. {regressionSummary.slopeNote}
+            </div>
+          ) : (
+            <div className="note">r2 mendekati 1 berarti model lebih baik menjelaskan variasi data.</div>
+          )}
         </div>
       </section>
     </Layout>

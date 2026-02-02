@@ -81,12 +81,13 @@ function formatFloat(value: number, digits = 2) {
 
 function getMetricUnit(metric: string) {
   if (metric === "kemiskinan") return "poin persen";
-  if (metric === "kemiskinan_abs") return "ribu orang";
+  if (metric === "kemiskinan_abs") return "orang";
   return "penerima";
 }
 
-function formatMetricValue(metric: string, value: number) {
-  if (metric === "kemiskinan") return formatFloat(value, 2);
+function formatMetricValue(metric: string, value: number, digits = 2) {
+  if (metric === "kemiskinan") return formatFloat(value, digits);
+  if (metric === "kemiskinan_abs") return formatNumber(Math.round(value * 1000));
   return formatNumber(Math.round(value));
 }
 
@@ -102,6 +103,7 @@ export default function Prediksi() {
   const [comparison, setComparison] = useState<CompareResponse | null>(null);
   const [loadingPrediction, setLoadingPrediction] = useState(false);
   const [loadingCompare, setLoadingCompare] = useState(false);
+  const [errorPrediction, setErrorPrediction] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
   const [showTech, setShowTech] = useState(false);
   const [exportingPrediction, setExportingPrediction] = useState(false);
@@ -118,6 +120,24 @@ export default function Prediksi() {
     });
   }, []);
 
+  const filteredKabkota = useMemo(() => {
+    if (tipe === "kota") {
+      return kabkotaOptions.filter((row) => row.nama_kabupaten_kota.startsWith("KOTA "));
+    }
+    if (tipe === "kabupaten") {
+      return kabkotaOptions.filter((row) => row.nama_kabupaten_kota.startsWith("KABUPATEN "));
+    }
+    return kabkotaOptions;
+  }, [kabkotaOptions, tipe]);
+
+  useEffect(() => {
+    if (!kabkotaCode) return;
+    const exists = filteredKabkota.some((row) => String(row.kode_kabupaten_kota) === String(kabkotaCode));
+    if (!exists) {
+      setKabkotaCode(null);
+    }
+  }, [filteredKabkota, kabkotaCode]);
+
   const filterParams = useMemo(() => {
     const params = [];
     if (tipe !== "all") params.push(`tipe=${tipe}`);
@@ -127,9 +147,13 @@ export default function Prediksi() {
 
   useEffect(() => {
     setLoadingPrediction(true);
+    setErrorPrediction(null);
     apiGet(`/api/predict?metric=${metric}&horizon=${horizon}&method=${method}${filterParams}`)
       .then((res) => setPrediction(res))
-      .catch(() => setPrediction(null))
+      .catch((err) => {
+        const message = err instanceof Error ? err.message : "Gagal memuat prediksi";
+        setErrorPrediction(message);
+      })
       .finally(() => setLoadingPrediction(false));
   }, [metric, horizon, method, filterParams]);
 
@@ -208,7 +232,7 @@ export default function Prediksi() {
   }, [perYear]);
 
   const chartStats = useMemo(() => {
-    if (perYear.length < 2) return null;
+    if (perYear.length < 1) return null;
     const min = Math.min(...perYear.map((p) => p.value));
     const max = Math.max(...perYear.map((p) => p.value));
     return { min, max };
@@ -285,7 +309,7 @@ export default function Prediksi() {
             </select>
             <select value={kabkotaCode || ""} onChange={(e) => setKabkotaCode(e.target.value || null)}>
               <option value="">Semua Kab/Kota</option>
-              {kabkotaOptions.map((row) => (
+              {filteredKabkota.map((row) => (
                 <option key={row.kode_kabupaten_kota} value={row.kode_kabupaten_kota}>
                   {row.nama_kabupaten_kota}
                 </option>
@@ -311,35 +335,74 @@ export default function Prediksi() {
                   dari {trendSummary.startYear} ke {trendSummary.endYear}.
                 </div>
               )}
+              {!trendSummary && perYear.length === 1 && (
+                <div className="chart-summary">
+                  Prediksi {metricLabel} untuk {perYear[0].tahun}: {formatMetricValue(metric, perYear[0].value)}{" "}
+                  {unitLabel}.
+                </div>
+              )}
               <svg className="chart-svg" width="100%" height="200" viewBox="0 0 600 200">
                 <line x1="20" y1="30" x2="20" y2="170" stroke="rgba(29, 26, 22, 0.12)" strokeWidth="2" />
                 <line x1="20" y1="170" x2="580" y2="170" stroke="rgba(29, 26, 22, 0.12)" strokeWidth="2" />
-                <polyline fill="none" stroke="#2b6a5b" strokeWidth="3" points={chartPoints} />
-                {perYear[0] && (
-                  <circle
-                    cx="20"
-                    cy={
-                      140 -
-                      ((perYear[0].value - (chartStats?.min ?? 0)) /
-                        ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
-                        100
-                    }
-                    r="5"
-                    fill="#2b6a5b"
-                  />
+                {perYear.length > 1 && (
+                  <>
+                    <polyline fill="none" stroke="#2b6a5b" strokeWidth="3" points={chartPoints} />
+                    {perYear[0] && (
+                      <circle
+                        cx="20"
+                        cy={
+                          140 -
+                          ((perYear[0].value - (chartStats?.min ?? 0)) /
+                            ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
+                            100
+                        }
+                        r="5"
+                        fill="#2b6a5b"
+                      />
+                    )}
+                    {perYear[perYear.length - 1] && (
+                      <circle
+                        cx="580"
+                        cy={
+                          140 -
+                          ((perYear[perYear.length - 1].value - (chartStats?.min ?? 0)) /
+                            ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
+                            100
+                        }
+                        r="5"
+                        fill="#2b6a5b"
+                      />
+                    )}
+                  </>
                 )}
-                {perYear[perYear.length - 1] && (
-                  <circle
-                    cx="580"
-                    cy={
-                      140 -
-                      ((perYear[perYear.length - 1].value - (chartStats?.min ?? 0)) /
-                        ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
-                        100
-                    }
-                    r="5"
-                    fill="#2b6a5b"
-                  />
+                {perYear.length === 1 && perYear[0] && (
+                  <>
+                    <rect x="250" y="60" width="100" height="110" rx="10" fill="rgba(43, 106, 91, 0.16)" />
+                    <rect
+                      x="250"
+                      y={
+                        170 -
+                        ((perYear[0].value - (chartStats?.min ?? 0)) /
+                          ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
+                          100
+                      }
+                      width="100"
+                      height={
+                        110 -
+                        ((perYear[0].value - (chartStats?.min ?? 0)) /
+                          ((chartStats?.max ?? 1) - (chartStats?.min ?? 0) || 1)) *
+                          100
+                      }
+                      rx="10"
+                      fill="#2b6a5b"
+                    />
+                    <text x="300" y="50" fontSize="12" fill="#2b6a5b" textAnchor="middle" fontWeight="600">
+                      {formatMetricValue(metric, perYear[0].value)} {unitLabel}
+                    </text>
+                    <text x="300" y="188" fontSize="12" fill="#6f665c" textAnchor="middle">
+                      {perYear[0].tahun}
+                    </text>
+                  </>
                 )}
                 {trendSummary && (
                   <>
@@ -366,6 +429,7 @@ export default function Prediksi() {
           ) : (
             <p>Belum ada data prediksi.</p>
           )}
+          {errorPrediction && <div className="note">Prediksi gagal dimuat: {errorPrediction}</div>}
           <div className="controls tight">
             <button onClick={handleExportPrediction} disabled={exportingPrediction}>
               {exportingPrediction ? "Menyimpan..." : "Simpan CSV Prediksi"}
@@ -455,18 +519,18 @@ export default function Prediksi() {
                 </div>
                 {showTech && (
                   <div className="stat-grid">
-                    <div>
-                      <span className="label">RMSE</span>
-                      <strong>{formatFloat(row.rmse, 3)}</strong>
-                    </div>
-                    <div>
-                      <span className="label">MAE</span>
-                      <strong>{formatFloat(row.mae, 3)}</strong>
-                    </div>
-                    <div>
-                      <span className="label">MAPE</span>
-                      <strong>{formatFloat(row.mape, 2)}%</strong>
-                    </div>
+                  <div>
+                    <span className="label">RMSE</span>
+                    <strong>{formatMetricValue(metric, row.rmse, 3)}</strong>
+                  </div>
+                  <div>
+                    <span className="label">MAE</span>
+                    <strong>{formatMetricValue(metric, row.mae, 3)}</strong>
+                  </div>
+                  <div>
+                    <span className="label">MAPE</span>
+                    <strong>{formatFloat(row.mape, 2)}%</strong>
+                  </div>
                   </div>
                 )}
                 <div className="note">N series: {row.series_count}</div>
@@ -509,9 +573,9 @@ export default function Prediksi() {
                       <tr key={row.kode_kabupaten_kota}>
                         <td>{row.nama_kabupaten_kota}</td>
                         <td>{row.best_method}</td>
-                        <td>{holt !== null ? formatFloat(holt, 3) : "-"}</td>
-                        <td>{arima !== null ? formatFloat(arima, 3) : "-"}</td>
-                        <td>{linear !== null ? formatFloat(linear, 3) : "-"}</td>
+                        <td>{holt !== null ? formatMetricValue(metric, holt, 3) : "-"}</td>
+                        <td>{arima !== null ? formatMetricValue(metric, arima, 3) : "-"}</td>
+                        <td>{linear !== null ? formatMetricValue(metric, linear, 3) : "-"}</td>
                       </tr>
                     );
                   })}
