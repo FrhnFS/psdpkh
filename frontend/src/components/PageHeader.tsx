@@ -6,7 +6,7 @@ type PageHeaderProps = {
 
 export default function PageHeader({ title, subtitle, tag = "Dashboard" }: PageHeaderProps) {
   return (
-    <header>
+    <header className="page-header">
       <div className="badge">{tag}</div>
       <div className="hero-title">{title}</div>
       <p className="lead">{subtitle}</p>

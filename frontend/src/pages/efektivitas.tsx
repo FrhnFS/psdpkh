@@ -32,6 +32,20 @@ export default function Efektivitas() {
     effectiveness,
   } = useDashboardData();
 
+  const ratioValues = effectiveness
+    .map((row) => row.ratio)
+    .filter((value): value is number => value !== null && value !== undefined);
+  const ratioNonZero = ratioValues.filter((value) => value !== 0);
+  const avgRatio =
+    ratioNonZero.length > 0 ? ratioNonZero.reduce((a, b) => a + b, 0) / ratioNonZero.length : null;
+  const dominantDirection = ratioNonZero.length
+    ? ratioNonZero.filter((value) => value < 0).length >= ratioNonZero.filter((value) => value > 0).length
+      ? "Cenderung membaik"
+      : "Cenderung memburuk"
+    : "-";
+  const minRatio = ratioNonZero.length ? Math.min(...ratioNonZero) : null;
+  const maxRatio = ratioNonZero.length ? Math.max(...ratioNonZero) : null;
+
   return (
     <Layout>
       <PageHeader
@@ -52,6 +66,34 @@ export default function Efektivitas() {
         showMetric={false}
       />
 
+      <section className="hero">
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Rata-rata Rasio</span>
+            <div className="kpi-value">{avgRatio !== null ? formatFloat(avgRatio, 4) : "-"}</div>
+            <span className="note">
+              Valid: {ratioNonZero.length} dari {effectiveness.length || 0}
+            </span>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Arah Dominan</span>
+            <div className="kpi-value">{dominantDirection}</div>
+            <span className="note">
+              Min: {minRatio !== null ? formatFloat(minRatio, 4) : "-"} | Max:{" "}
+              {maxRatio !== null ? formatFloat(maxRatio, 4) : "-"}
+            </span>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Jumlah Tahun</span>
+            <div className="kpi-value">{effectiveness.length || "-"}</div>
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <div className="section-title">
           <h3>Efektivitas (Delta Kemiskinan / Delta PKH)</h3>
@@ -61,7 +103,7 @@ export default function Efektivitas() {
             Cara baca:
             <br />- Delta PKH: perubahan jumlah penerima PKH dibanding tahun sebelumnya (positif = naik).
             <br />- Delta Kemiskinan: perubahan % kemiskinan dibanding tahun sebelumnya (negatif = kemiskinan turun).
-            <br />- Rasio = Delta Kemiskinan ÷ Delta PKH.
+            <br />- Rasio = Delta Kemiskinan / Delta PKH.
             <br />Interpretasi cepat:
             <br />- Rasio negatif + Delta PKH positif = indikasi PKH naik bersamaan dengan kemiskinan turun.
             <br />- Rasio positif + Delta PKH positif = kemiskinan naik walau PKH naik (indikasi belum efektif / ada faktor lain).

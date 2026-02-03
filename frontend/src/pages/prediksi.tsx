@@ -24,52 +24,6 @@ type PredictionResponse = {
   data: PredictionRow[] | { [key: string]: PredictionRow[] };
 };
 
-type MethodScore = {
-  method: string;
-  rmse: number;
-  mae: number;
-  mape: number;
-  score: number;
-  label: string;
-  series_count: number;
-};
-
-type CompareDetailsRow = {
-  kode_kabupaten_kota: number;
-  nama_kabupaten_kota: string;
-  best_method: string;
-  scores: Array<{
-    method: string;
-    rmse: number;
-    mae: number;
-    mape: number;
-  }>;
-};
-
-type CompareResponse = {
-  status: string;
-  metric: string;
-  test_years: number;
-  start_year: number;
-  end_year: number;
-  best_method?: string | null;
-  export_paths?: Record<string, string>;
-  data?: {
-    methods: MethodScore[];
-    series_count: number;
-    details?: CompareDetailsRow[] | null;
-  };
-};
-
-const METHOD_OPTIONS = [
-  { value: "auto", label: "Otomatis (direkomendasikan)" },
-  { value: "holt", label: "Holt-Winters" },
-  { value: "arima", label: "ARIMA(1,1,1)" },
-  { value: "linear", label: "Linear Trend" },
-];
-
-const HORIZON_OPTIONS = [1, 2, 3, 4, 5];
-const TEST_YEAR_OPTIONS = [1, 2, 3, 4, 5];
 
 function formatNumber(value: number) {
   return new Intl.NumberFormat("id-ID").format(value);
@@ -93,23 +47,36 @@ function formatMetricValue(metric: string, value: number, digits = 2) {
 
 export default function Prediksi() {
   const [metric, setMetric] = useState(METRICS[0].value);
-  const [method, setMethod] = useState("auto");
-  const [horizon, setHorizon] = useState(5);
-  const [testYears, setTestYears] = useState(2);
+  const [method, setMethod] = useState("linear");
+  const [horizon] = useState(1);
   const [tipe, setTipe] = useState("all");
   const [kabkotaCode, setKabkotaCode] = useState<string | null>(null);
   const [kabkotaOptions, setKabkotaOptions] = useState<KabkotaRow[]>([]);
   const [prediction, setPrediction] = useState<PredictionResponse | null>(null);
-  const [comparison, setComparison] = useState<CompareResponse | null>(null);
+  const [evaluationResult, setEvaluationResult] = useState<any>(null);
+  const [evaluationByMethod, setEvaluationByMethod] = useState<Record<string, any>>({});
+  const [actualSummary, setActualSummary] = useState<{
+    year: number;
+    total_penerima_pkh: number;
+    rata_persen_kemiskinan: number;
+    total_penduduk_miskin_ribu: number;
+  } | null>(null);
   const [loadingPrediction, setLoadingPrediction] = useState(false);
-  const [loadingCompare, setLoadingCompare] = useState(false);
   const [errorPrediction, setErrorPrediction] = useState<string | null>(null);
-  const [showDetails, setShowDetails] = useState(false);
-  const [showTech, setShowTech] = useState(false);
   const [exportingPrediction, setExportingPrediction] = useState(false);
-  const [exportingCompare, setExportingCompare] = useState(false);
   const unitLabel = getMetricUnit(metric);
   const metricLabel = useMemo(() => METRICS.find((item) => item.value === metric)?.label ?? "-", [metric]);
+  const selectedKabkota = useMemo(
+    () => kabkotaOptions.find((row) => String(row.kode_kabupaten_kota) === String(kabkotaCode)) ?? null,
+    [kabkotaOptions, kabkotaCode]
+  );
+  const scopeLabel = selectedKabkota
+    ? selectedKabkota.nama_kabupaten_kota
+    : tipe === "kota"
+      ? "Semua Kota"
+      : tipe === "kabupaten"
+        ? "Semua Kabupaten"
+        : "Semua Wilayah";
 
   useEffect(() => {
     apiGet(`/api/kabkota?year=2024&metric=kemiskinan`).then((res) => {
@@ -157,13 +124,41 @@ export default function Prediksi() {
       .finally(() => setLoadingPrediction(false));
   }, [metric, horizon, method, filterParams]);
 
-  const handleCompare = () => {
-    setLoadingCompare(true);
-    apiGet(`/api/predict/compare?metric=${metric}&test_years=${testYears}&details=${showDetails}${filterParams}`)
-      .then((res) => setComparison(res))
-      .catch(() => setComparison(null))
-      .finally(() => setLoadingCompare(false));
-  };
+  useEffect(() => {
+    apiGet(`/api/evaluation?metric=${metric}&year=2024&method=${method}${filterParams}`)
+      .then((res) => setEvaluationResult(res?.data || null))
+      .catch(() => setEvaluationResult(null));
+  }, [metric, method, filterParams]);
+
+  useEffect(() => {
+    const methods = ["holt", "arima", "linear"];
+    let cancelled = false;
+    Promise.all(
+      methods.map((m) =>
+        apiGet(`/api/evaluation?metric=${metric}&year=2024&method=${m}${filterParams}`)
+          .then((res) => ({ method: m, data: res?.data || null }))
+          .catch(() => ({ method: m, data: null }))
+      )
+    ).then((rows) => {
+      if (cancelled) return;
+      const next: Record<string, any> = {};
+      rows.forEach((row) => {
+        next[row.method] = row.data;
+      });
+      setEvaluationByMethod(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [metric, filterParams]);
+
+  useEffect(() => {
+    if (!prediction?.start_year) return;
+    const actualYear = prediction.start_year - 1;
+    apiGet(`/api/summary?year=${actualYear}${filterParams}`)
+      .then((res) => setActualSummary(res?.data || null))
+      .catch(() => setActualSummary(null));
+  }, [prediction?.start_year, filterParams]);
 
   const handleExportPrediction = () => {
     setExportingPrediction(true);
@@ -173,19 +168,6 @@ export default function Prediksi() {
       .finally(() => setExportingPrediction(false));
   };
 
-  const handleExportCompare = () => {
-    setExportingCompare(true);
-    apiGet(`/api/predict/compare?metric=${metric}&test_years=${testYears}&details=${showDetails}${filterParams}&export=true`)
-      .then((res) => setComparison(res))
-      .catch(() => setComparison(null))
-      .finally(() => setExportingCompare(false));
-  };
-
-  useEffect(() => {
-    if (!comparison) return;
-    handleCompare();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDetails]);
 
   const predictionRows = useMemo(() => {
     if (!prediction) return [];
@@ -194,6 +176,7 @@ export default function Prediksi() {
     }
     return prediction.data?.[metric] || [];
   }, [prediction, metric]);
+
 
   const perYear = useMemo(() => {
     const map = new Map<number, number[]>();
@@ -204,10 +187,42 @@ export default function Prediksi() {
     return Array.from(map.entries())
       .map(([tahun, values]) => ({
         tahun,
-        value: values.reduce((a, b) => a + b, 0) / values.length,
+        value:
+          metric === "kemiskinan"
+            ? values.reduce((a, b) => a + b, 0) / values.length
+            : values.reduce((a, b) => a + b, 0),
       }))
       .sort((a, b) => a.tahun - b.tahun);
-  }, [predictionRows]);
+  }, [predictionRows, metric]);
+
+
+
+  const comparisonRow = useMemo(() => {
+    if (!prediction || !actualSummary) return null;
+    const nextYear = prediction.start_year;
+    const predictedRow = perYear.find((row) => row.tahun === nextYear);
+    if (!predictedRow) return null;
+
+    const actualValue =
+      metric === "pkh"
+        ? actualSummary.total_penerima_pkh
+        : metric === "kemiskinan"
+          ? actualSummary.rata_persen_kemiskinan
+          : actualSummary.total_penduduk_miskin_ribu;
+    const predictedValue = predictedRow.value;
+    const delta = predictedValue - actualValue;
+    const label = delta > 0 ? "Prediksi naik" : delta < 0 ? "Prediksi turun" : "Prediksi stabil";
+
+    return {
+      actualYear: prediction.start_year - 1,
+      nextYear,
+      actualValue,
+      predictedValue,
+      delta,
+      label,
+    };
+  }, [prediction, actualSummary, perYear, metric]);
+
 
   const topLatest = useMemo(() => {
     if (!predictionRows.length) return [];
@@ -256,17 +271,35 @@ export default function Prediksi() {
     };
   }, [perYear, metric]);
 
-  const methodLabel = useMemo(
-    () => METHOD_OPTIONS.find((item) => item.value === prediction?.method)?.label ?? prediction?.method ?? "-",
-    [prediction?.method]
-  );
+  const methodLabel = useMemo(() => prediction?.method ?? method, [prediction?.method, method]);
 
   return (
     <Layout>
       <PageHeader
-        title="Prediksi 5 Tahun"
-        subtitle="Bandingkan 3 metode dan lihat proyeksi PKH serta kemiskinan per kabupaten/kota."
+        title="Prediksi 1 Tahun"
+        subtitle="Prediksi PKH dan kemiskinan per kabupaten/kota untuk 1 tahun ke depan, beserta evaluasi tahun 2024."
       />
+
+      <section className="hero">
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Metrik</span>
+            <div className="kpi-value">{metricLabel}</div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Horizon</span>
+            <div className="kpi-value">{horizon} Tahun</div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Cakupan</span>
+            <div className="kpi-value">{scopeLabel}</div>
+          </div>
+        </div>
+      </section>
 
       <section className="section">
         <div className="panel">
@@ -275,11 +308,13 @@ export default function Prediksi() {
             <div className="chip-group">
               <span className="chip">Dataset 2017-2024</span>
               <span className="chip">Forecast {horizon} tahun</span>
+              <span className="chip">Evaluasi: 2024 (test)</span>
             </div>
           </div>
           <div className="note">
-            Pilih indikator dan wilayah. Metode otomatis direkomendasikan untuk pengguna umum.
+            Pilih indikator, metode, dan wilayah sesuai kebutuhan analisis.
           </div>
+          <div className="note">Evaluasi model: MAE, RMSE, dan MAPE digunakan untuk menilai akurasi prediksi.</div>
           <div className="controls">
             <select value={metric} onChange={(e) => setMetric(e.target.value)}>
               {METRICS.map((m) => (
@@ -289,18 +324,9 @@ export default function Prediksi() {
               ))}
             </select>
             <select value={method} onChange={(e) => setMethod(e.target.value)}>
-              {METHOD_OPTIONS.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <select value={horizon} onChange={(e) => setHorizon(Number(e.target.value))}>
-              {HORIZON_OPTIONS.map((h) => (
-                <option key={h} value={h}>
-                  Horizon {h} Tahun
-                </option>
-              ))}
+              <option value="linear">Linear Trend</option>
+              <option value="holt">Holt</option>
+              <option value="arima">ARIMA</option>
             </select>
             <select value={tipe} onChange={(e) => setTipe(e.target.value)}>
               <option value="all">Semua Wilayah</option>
@@ -331,7 +357,8 @@ export default function Prediksi() {
             <>
               {trendSummary && (
                 <div className="chart-summary">
-                  Rata-rata {metricLabel} diprediksi {trendSummary.direction} {trendSummary.change} {unitLabel}
+                  {metric === "kemiskinan" ? "Rata-rata" : "Total"} {metricLabel} diprediksi {trendSummary.direction}{" "}
+                  {trendSummary.change} {unitLabel}
                   dari {trendSummary.startYear} ke {trendSummary.endYear}.
                 </div>
               )}
@@ -422,7 +449,7 @@ export default function Prediksi() {
                 )}
               </svg>
               <div className="legend">
-                <span>Rata-rata nilai prediksi per tahun</span>
+                <span>{metric === "kemiskinan" ? "Rata-rata" : "Total"} nilai prediksi per tahun</span>
                 <span>Metode: {methodLabel}</span>
               </div>
             </>
@@ -464,127 +491,150 @@ export default function Prediksi() {
       </section>
 
       <section className="section">
-        <div className="panel">
-          <div className="panel-header">
-            <h3>Perbandingan Metode</h3>
-            <div className="controls tight">
-              <select value={testYears} onChange={(e) => setTestYears(Number(e.target.value))}>
-                {TEST_YEAR_OPTIONS.map((t) => (
-                  <option key={t} value={t}>
-                    Test {t} Tahun
-                  </option>
-                ))}
-              </select>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={showDetails}
-                  onChange={(e) => setShowDetails(e.target.checked)}
-                />
-                <span>Detail kab/kota</span>
-              </label>
-              <label className="toggle">
-                <input type="checkbox" checked={showTech} onChange={(e) => setShowTech(e.target.checked)} />
-                <span>Lihat teknis</span>
-              </label>
-              <button className="primary" onClick={handleCompare} disabled={loadingCompare}>
-                {loadingCompare ? "Menghitung..." : "Bandingkan Metode"}
-              </button>
-              <button onClick={handleExportCompare} disabled={exportingCompare}>
-                {exportingCompare ? "Menyimpan..." : "Simpan CSV Komparasi"}
-              </button>
-            </div>
-          </div>
-          {comparison && (
-            <div className="chip-group">
-              <span className="chip">
-                Uji {comparison.start_year}-{comparison.end_year} ({comparison.test_years} tahun)
-              </span>
-              {comparison.best_method && <span className="chip">Best: {comparison.best_method}</span>}
-              {comparison.data?.series_count ? <span className="chip">Series: {comparison.data.series_count}</span> : null}
-              <span className="chip">Skor = 100 - MAPE</span>
-            </div>
-          )}
-
-          <div className="method-grid">
-            {(comparison?.data?.methods || []).map((row) => (
-              <div key={row.method} className={`method-card ${comparison?.best_method === row.method ? "best" : ""}`}>
-                <div className="method-title">{row.method.toUpperCase()}</div>
-                <div className="score-row">
-                  <div className="score-value">{formatFloat(row.score, 1)}</div>
-                  <div>
-                    <span className="pill">{row.label}</span>
-                    <div className="note">Semakin tinggi = semakin akurat</div>
-                  </div>
-                </div>
-                {showTech && (
-                  <div className="stat-grid">
-                  <div>
-                    <span className="label">RMSE</span>
-                    <strong>{formatMetricValue(metric, row.rmse, 3)}</strong>
-                  </div>
-                  <div>
-                    <span className="label">MAE</span>
-                    <strong>{formatMetricValue(metric, row.mae, 3)}</strong>
-                  </div>
-                  <div>
-                    <span className="label">MAPE</span>
-                    <strong>{formatFloat(row.mape, 2)}%</strong>
-                  </div>
-                  </div>
-                )}
-                <div className="note">N series: {row.series_count}</div>
-                <div className="note">
-                  RMSE/MAE menunjukkan rata-rata selisih prediksi vs data aktual dalam satuan {unitLabel}. MAPE adalah
-                  selisih dalam persen.
-                </div>
-              </div>
-            ))}
-            {!comparison && <p>Tekan "Bandingkan Metode" untuk melihat akurasi.</p>}
-          </div>
-
-          {comparison?.export_paths?.summary && (
-            <div className="note">CSV ringkasan disimpan di: {comparison.export_paths.summary}</div>
-          )}
-          {comparison?.export_paths?.details && (
-            <div className="note">CSV detail disimpan di: {comparison.export_paths.details}</div>
-          )}
-
-          {showDetails && comparison?.data?.details && (
+        <div className="section-title">
+          <h3>Perbandingan Aktual vs Prediksi (Tahun Berikutnya)</h3>
+        </div>
+        <div className="card">
+          {comparisonRow ? (
             <div className="table-wrap">
-              <table className="table table-small">
+              <table className="table">
                 <thead>
                   <tr>
-                    <th>Kab/Kota</th>
-                    <th>Best</th>
-                    <th>RMSE (holt)</th>
-                    <th>RMSE (arima)</th>
-                    <th>RMSE (linear)</th>
+                    <th>Indikator</th>
+                    <th>{comparisonRow.actualYear} (Aktual)</th>
+                    <th>{comparisonRow.nextYear} (Prediksi)</th>
+                    <th>Perubahan</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {comparison.data.details.map((row) => {
-                    const score = (method: string) =>
-                      row.scores.find((s) => s.method === method)?.rmse ?? null;
-                    const holt = score("holt");
-                    const arima = score("arima");
-                    const linear = score("linear");
-                    return (
-                      <tr key={row.kode_kabupaten_kota}>
-                        <td>{row.nama_kabupaten_kota}</td>
-                        <td>{row.best_method}</td>
-                        <td>{holt !== null ? formatMetricValue(metric, holt, 3) : "-"}</td>
-                        <td>{arima !== null ? formatMetricValue(metric, arima, 3) : "-"}</td>
-                        <td>{linear !== null ? formatMetricValue(metric, linear, 3) : "-"}</td>
-                      </tr>
-                    );
-                  })}
+                  <tr>
+                    <td>{metricLabel}</td>
+                    <td>{formatMetricValue(metric, comparisonRow.actualValue)}</td>
+                    <td>{formatMetricValue(metric, comparisonRow.predictedValue)}</td>
+                    <td>
+                      {formatMetricValue(metric, comparisonRow.delta)} ({comparisonRow.label})
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty-state">Data perbandingan belum tersedia.</div>
+          )}
+          <div className="note">Perbandingan menggunakan nilai rata-rata seluruh kab/kota.</div>
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-title">
+          <h3>Evaluasi Prediksi (Tahun 2024)</h3>
+        </div>
+        <div className="card">
+          <div className="note">
+            Model dilatih dengan data sebelum 2024, lalu memprediksi 2024. Hasil dibandingkan dengan data aktual.
+          </div>
+          {evaluationResult ? (
+            <div className="grid-2">
+                <div className="panel">
+                  <strong>Aktual 2024</strong>
+                  <div className="kpi-value">
+                    {metric === "kemiskinan"
+                      ? evaluationResult.actual_mean !== null && evaluationResult.actual_mean !== undefined
+                        ? formatMetricValue(metric, evaluationResult.actual_mean)
+                        : "-"
+                      : evaluationResult.actual_total !== null && evaluationResult.actual_total !== undefined
+                        ? formatMetricValue(metric, evaluationResult.actual_total)
+                        : "-"}
+                  </div>
+                  <div className="note">{metricLabel}</div>
+                </div>
+                <div className="panel">
+                  <strong>Prediksi 2024</strong>
+                  <div className="kpi-value">
+                    {metric === "kemiskinan"
+                      ? evaluationResult.pred_mean !== null && evaluationResult.pred_mean !== undefined
+                        ? formatMetricValue(metric, evaluationResult.pred_mean)
+                        : "-"
+                      : evaluationResult.pred_total !== null && evaluationResult.pred_total !== undefined
+                        ? formatMetricValue(metric, evaluationResult.pred_total)
+                        : "-"}
+                  </div>
+                  <div className="note">Metode: {methodLabel}</div>
+                </div>
+                <div className="panel">
+                  <strong>{metric === "kemiskinan" ? "Selisih Rata-rata" : "Selisih Total"}</strong>
+                  <div className="kpi-value">
+                    {metric === "kemiskinan"
+                      ? evaluationResult.delta_mean !== null && evaluationResult.delta_mean !== undefined
+                        ? `${evaluationResult.delta_mean >= 0 ? "+" : ""}${formatMetricValue(metric, evaluationResult.delta_mean)}`
+                        : "-"
+                      : evaluationResult.delta_total !== null && evaluationResult.delta_total !== undefined
+                        ? `${evaluationResult.delta_total >= 0 ? "+" : ""}${formatMetricValue(metric, evaluationResult.delta_total)}`
+                        : "-"}
+                  </div>
+                  <div className="note">N = {evaluationResult.n ?? 0} kab/kota</div>
+                </div>
+            </div>
+          ) : (
+            <div className="empty-state">Data evaluasi belum tersedia.</div>
+          )}
+          {evaluationResult && (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th>MAE</th>
+                    <th>RMSE</th>
+                    <th>MAPE</th>
+                    <th>Jumlah Seri</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{evaluationResult.mae !== null ? formatMetricValue(metric, evaluationResult.mae, 3) : "-"}</td>
+                    <td>{evaluationResult.rmse !== null ? formatMetricValue(metric, evaluationResult.rmse, 3) : "-"}</td>
+                    <td>{evaluationResult.mape !== null ? `${formatFloat(evaluationResult.mape, 2)}%` : "-"}</td>
+                    <td>{evaluationResult.n ?? 0}</td>
+                  </tr>
                 </tbody>
               </table>
             </div>
           )}
+          <div className="section-title" style={{ marginTop: 16 }}>
+            <h4>Evaluasi per Metode</h4>
+          </div>
+          <div className="table-wrap">
+            <table className="table table-small">
+              <thead>
+                <tr>
+                  <th>Metode</th>
+                  <th>MAE</th>
+                  <th>RMSE</th>
+                  <th>MAPE</th>
+                  <th>Jumlah Seri</th>
+                </tr>
+              </thead>
+              <tbody>
+                {["auto", "holt", "arima", "linear"].map((m) => {
+                  const row = evaluationByMethod[m];
+                  return (
+                    <tr key={m}>
+                      <td>{m.toUpperCase()}</td>
+                      <td>{row?.mae !== null && row?.mae !== undefined ? formatMetricValue(metric, row.mae, 3) : "-"}</td>
+                      <td>{row?.rmse !== null && row?.rmse !== undefined ? formatMetricValue(metric, row.rmse, 3) : "-"}</td>
+                      <td>{row?.mape !== null && row?.mape !== undefined ? `${formatFloat(row.mape, 2)}%` : "-"}</td>
+                      <td>{row?.n ?? 0}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       </section>
+
+
+
     </Layout>
   );
 }

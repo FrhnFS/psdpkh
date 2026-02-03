@@ -35,6 +35,23 @@ REQUIRED_COLUMNS = {
         "jumlah_penduduk",
         "tahun",
     },
+    "pdrb_growth": {
+        "kode_provinsi",
+        "nama_provinsi",
+        "kode_kabupaten_kota",
+        "nama_kabupaten_kota",
+        "laju_pertumbuhan_pdrb_adhk",
+        "tahun",
+    },
+    "pengangguran": {
+        "kode_provinsi",
+        "nama_provinsi",
+        "kode_kabupaten_kota",
+        "nama_kabupaten_kota",
+        "pendidikan",
+        "jumlah_pengangguran",
+        "tahun",
+    },
 }
 
 

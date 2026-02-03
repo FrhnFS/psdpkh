@@ -26,10 +26,14 @@ def get_correlation(
 
     df_pkh = apply_kabkota_filters(tables["fact_pkh"], tipe, codes)
     df_persen = apply_kabkota_filters(tables["fact_kemiskinan_persen"], tipe, codes)
+    df_pdrb = apply_kabkota_filters(tables["fact_pdrb_growth"], tipe, codes)
+    df_peng = apply_kabkota_filters(tables["fact_pengangguran"], tipe, codes)
 
     data = compute_correlation(
         df_pkh=df_pkh,
         df_persen=df_persen,
+        df_pdrb=df_pdrb,
+        df_pengangguran=df_peng,
         year=resolved_year,
     )
 

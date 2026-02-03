@@ -33,6 +33,12 @@ export default function Peta() {
   const [dragging, setDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
 
+  const sortedKabkota = useMemo(() => {
+    return [...kabkotaData].filter((row) => Number.isFinite(row.value)).sort((a, b) => b.value - a.value);
+  }, [kabkotaData]);
+  const topKabkota = sortedKabkota[0];
+  const bottomKabkota = sortedKabkota[sortedKabkota.length - 1];
+
   const filteredFeatures = useMemo(() => {
     if (!geojson) return [];
     let features = geojson.features;
@@ -118,6 +124,29 @@ export default function Peta() {
         setKabkotaCode={setKabkotaCode}
         kabkotaOptions={kabkotaOptions}
       />
+
+      <section className="hero">
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Top Wilayah</span>
+            <div className="kpi-value">{topKabkota ? topKabkota.nama_kabupaten_kota : "-"}</div>
+            {topKabkota && <span className="note">{formatNumber(Math.round(topKabkota.value))}</span>}
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Bottom Wilayah</span>
+            <div className="kpi-value">{bottomKabkota ? bottomKabkota.nama_kabupaten_kota : "-"}</div>
+            {bottomKabkota && <span className="note">{formatNumber(Math.round(bottomKabkota.value))}</span>}
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Jumlah Wilayah</span>
+            <div className="kpi-value">{kabkotaData.length || "-"}</div>
+          </div>
+        </div>
+      </section>
 
       <section className="section grid-2">
         <div className="card">

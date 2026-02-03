@@ -41,11 +41,21 @@ def build_fact_tables(
     pkh = normalized["pkh"]
     abs_miskin = normalized["kemiskinan_abs"]
     kategori = normalized["kemiskinan_kategori"]
+    pdrb_growth = normalized["pdrb_growth"]
+    pengangguran = normalized["pengangguran"]
 
     persen = _coerce_numeric(persen, ["kode_kabupaten_kota", "tahun", "persentase_penduduk_miskin"])
     pkh = _coerce_numeric(pkh, ["kode_kabupaten_kota", "tahun", "jumlah_penerima_manfaat"])
     abs_miskin = _coerce_numeric(abs_miskin, ["kode_kabupaten_kota", "tahun", "jumlah_penduduk_miskin"])
     kategori = _coerce_numeric(kategori, ["tahun", "jumlah_penduduk"])
+    pdrb_growth = _coerce_numeric(
+        pdrb_growth,
+        ["kode_kabupaten_kota", "tahun", "laju_pertumbuhan_pdrb_adhk"],
+    )
+    pengangguran = _coerce_numeric(
+        pengangguran,
+        ["kode_kabupaten_kota", "tahun", "jumlah_pengangguran"],
+    )
 
     start_year = settings.default_start_year
     end_year = settings.default_end_year
@@ -53,6 +63,8 @@ def build_fact_tables(
     persen = persen[(persen["tahun"] >= start_year) & (persen["tahun"] <= end_year)]
     pkh = pkh[(pkh["tahun"] >= start_year) & (pkh["tahun"] <= end_year)]
     abs_miskin = abs_miskin[(abs_miskin["tahun"] >= start_year) & (abs_miskin["tahun"] <= end_year)]
+    pdrb_growth = pdrb_growth[(pdrb_growth["tahun"] >= start_year) & (pdrb_growth["tahun"] <= end_year)]
+    pengangguran = pengangguran[(pengangguran["tahun"] >= start_year) & (pengangguran["tahun"] <= end_year)]
 
     dim_kabupaten = (
         pd.concat(
@@ -72,6 +84,15 @@ def build_fact_tables(
     fact_persen = persen[["tahun", "kode_kabupaten_kota", "nama_kabupaten_kota", "persentase_penduduk_miskin"]]
     fact_abs = abs_miskin[["tahun", "kode_kabupaten_kota", "nama_kabupaten_kota", "jumlah_penduduk_miskin"]]
     fact_kategori = kategori[["tahun", "periode_bulan", "kategori_daerah", "jumlah_penduduk"]]
+    fact_pdrb = pdrb_growth[
+        ["tahun", "kode_kabupaten_kota", "nama_kabupaten_kota", "laju_pertumbuhan_pdrb_adhk"]
+    ]
+    fact_pengangguran = (
+        pengangguran.groupby(["tahun", "kode_kabupaten_kota", "nama_kabupaten_kota"], as_index=False)[
+            "jumlah_pengangguran"
+        ]
+        .sum()
+    )
 
     output_path = Path(processed_dir)
     output_path.mkdir(parents=True, exist_ok=True)
@@ -81,6 +102,8 @@ def build_fact_tables(
     fact_persen.to_csv(resolve_processed_path(processed_dir, PROCESSED_FILES["fact_kemiskinan_persen"]), index=False)
     fact_abs.to_csv(resolve_processed_path(processed_dir, PROCESSED_FILES["fact_kemiskinan_abs"]), index=False)
     fact_kategori.to_csv(resolve_processed_path(processed_dir, PROCESSED_FILES["fact_kemiskinan_kategori"]), index=False)
+    fact_pdrb.to_csv(resolve_processed_path(processed_dir, PROCESSED_FILES["fact_pdrb_growth"]), index=False)
+    fact_pengangguran.to_csv(resolve_processed_path(processed_dir, PROCESSED_FILES["fact_pengangguran"]), index=False)
 
     logger.info("Processed datasets saved to %s", processed_dir)
 
@@ -90,6 +113,8 @@ def build_fact_tables(
         "fact_kemiskinan_persen": fact_persen,
         "fact_kemiskinan_abs": fact_abs,
         "fact_kemiskinan_kategori": fact_kategori,
+        "fact_pdrb_growth": fact_pdrb,
+        "fact_pengangguran": fact_pengangguran,
     }
 
 

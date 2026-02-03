@@ -40,8 +40,10 @@ export default function Perbandingan() {
     compareMetric,
     setCompareMetric,
     compareYears,
-    compare,
   } = useDashboardData();
+
+  const metricLabel = METRICS.find((row) => row.value === compareMetric)?.label ?? "-";
+  const deltaTop = compareYears.length ? compareYears[0] : null;
 
   return (
     <Layout>
@@ -88,6 +90,27 @@ export default function Perbandingan() {
         }
       />
 
+      <section className="hero">
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Periode A</span>
+            <div className="kpi-value">{compareYearA}</div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Periode B</span>
+            <div className="kpi-value">{compareYearB}</div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Metrik</span>
+            <div className="kpi-value">{metricLabel}</div>
+          </div>
+        </div>
+      </section>
+
       <section className="section">
         <div className="section-title">
           <h3>Perbandingan Antar Tahun</h3>
@@ -120,6 +143,11 @@ export default function Perbandingan() {
           <div className="section-title">
             <h3>Delta Bar (Top 10)</h3>
           </div>
+          {deltaTop && (
+            <div className="note">
+              Delta terbesar: {deltaTop.nama_kabupaten_kota} ({formatCompareValue(compareMetric, deltaTop.delta)}).
+            </div>
+          )}
           <div className="bar-list">
             {compareYears.slice(0, 10).map((row) => {
               const width = Math.min(100, Math.abs(row.delta) * 6);
@@ -137,35 +165,6 @@ export default function Perbandingan() {
         </div>
       </section>
 
-      <section className="section">
-        <div className="section-title">
-          <h3>Perbandingan PKH & Kemiskinan</h3>
-        </div>
-        <div className="card">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Kab/Kota</th>
-                  <th>PKH</th>
-                  <th>Kemiskinan %</th>
-                  <th>Miskin (orang)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {compare.slice(0, 12).map((row) => (
-                  <tr key={row.kode_kabupaten_kota}>
-                    <td>{row.nama_kabupaten_kota}</td>
-                    <td>{formatNumber(Math.round(row.jumlah_penerima_manfaat))}</td>
-                    <td>{row.persentase_penduduk_miskin ? row.persentase_penduduk_miskin.toFixed(2) : "-"}</td>
-                    <td>{row.jumlah_penduduk_miskin ? formatRibuToOrang(row.jumlah_penduduk_miskin) : "-"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </Layout>
   );
 }

@@ -99,6 +99,7 @@ export function useDashboardData() {
   const [compareMetric, setCompareMetric] = useState(METRICS[0].value);
 
   const [summary, setSummary] = useState<Summary | null>(null);
+  const [summarySeries, setSummarySeries] = useState<Summary[]>([]);
   const [trend, setTrend] = useState<TrendPoint[]>([]);
   const [kabkotaData, setKabkotaData] = useState<KabkotaRow[]>([]);
   const [geojson, setGeojson] = useState<MapGeo | null>(null);
@@ -108,6 +109,7 @@ export function useDashboardData() {
   const [compareYears, setCompareYears] = useState<CompareYearsRow[]>([]);
   const [correlation, setCorrelation] = useState<Correlation | null>(null);
   const [regression, setRegression] = useState<Regression | null>(null);
+  const [regressionMulti, setRegressionMulti] = useState<any>(null);
   const [compare, setCompare] = useState<CompareRow[]>([]);
   const [effectiveness, setEffectiveness] = useState<EffectRow[]>([]);
 
@@ -141,6 +143,7 @@ export function useDashboardData() {
     };
 
     safeGet(`/api/summary?year=${year}${filterParams}`).then((res) => setSummary(res?.data || null));
+    safeGet(`/api/summary/series?start=2017&end=2024${filterParams}`).then((res) => setSummarySeries(res?.data || []));
     safeGet(`/api/trend?metric=kemiskinan${filterParams}`).then((res) => setTrend(res?.data || []));
     safeGet(`/api/kabkota?year=${year}&metric=${metric}${filterParams}`).then((res) => setKabkotaData(res?.data || []));
     safeGet(`/api/map?year=${year}&metric=${metric}${filterParams}`).then((res) => setMapData(res?.data || []));
@@ -152,6 +155,7 @@ export function useDashboardData() {
     );
     safeGet(`/api/correlation?year=${year}${filterParams}`).then((res) => setCorrelation(res?.data || null));
     safeGet(`/api/regression?start=2017&end=2024${filterParams}`).then((res) => setRegression(res?.data || null));
+    safeGet(`/api/regression-multi?start=2017&end=2024${filterParams}`).then((res) => setRegressionMulti(res?.data || null));
     safeGet(`/api/compare?year=${year}${filterParams}`).then((res) => setCompare(res?.data || []));
     safeGet(`/api/effectiveness?start=2017&end=2024${filterParams}`).then((res) => setEffectiveness(res?.data || []));
   }, [year, metric, filterParams, compareYearA, compareYearB, compareMetric]);
@@ -174,6 +178,7 @@ export function useDashboardData() {
     compareMetric,
     setCompareMetric,
     summary,
+    summarySeries,
     trend,
     kabkotaData,
     geojson,
@@ -183,6 +188,7 @@ export function useDashboardData() {
     compareYears,
     correlation,
     regression,
+    regressionMulti,
     compare,
     effectiveness,
   };

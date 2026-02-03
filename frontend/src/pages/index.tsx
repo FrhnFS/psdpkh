@@ -31,6 +31,7 @@ export default function Home() {
     setKabkotaCode,
     kabkotaOptions,
     summary,
+    summarySeries,
     trend,
   } = useDashboardData();
   const [prediction, setPrediction] = useState<any>(null);
@@ -42,7 +43,26 @@ export default function Home() {
     return params.length ? `&${params.join("&")}` : "";
   }, [tipe, kabkotaCode]);
 
-  const summaryRows = useMemo(() => (summary ? [summary] : []), [summary]);
+  const summaryRows = useMemo(() => {
+    if (!summarySeries.length) return [];
+    return [...summarySeries].sort((a, b) => a.year - b.year);
+  }, [summarySeries]);
+
+  const summaryRowsWithYoy = useMemo(() => {
+    if (!summaryRows.length) return [];
+    return summaryRows.map((row, idx) => {
+      const prev = idx > 0 ? summaryRows[idx - 1] : null;
+      const yoyPKH = prev ? row.total_penerima_pkh - prev.total_penerima_pkh : null;
+      const yoyKemiskinan = prev ? row.rata_persen_kemiskinan - prev.rata_persen_kemiskinan : null;
+      const yoyAbs = prev ? row.total_penduduk_miskin_ribu - prev.total_penduduk_miskin_ribu : null;
+      return {
+        ...row,
+        yoyPKH,
+        yoyKemiskinan,
+        yoyAbs,
+      };
+    });
+  }, [summaryRows]);
 
   useEffect(() => {
     apiGet(`/api/predict?metric=all&horizon=5&method=auto`)
@@ -56,7 +76,7 @@ export default function Home() {
   }, [prediction]);
 
   const predictionSummary = useMemo(() => {
-    const agg = (rows: Array<{ tahun: number; value: number }>) => {
+    const aggAvg = (rows: Array<{ tahun: number; value: number }>) => {
       const map = new Map<number, number[]>();
       rows.forEach((row) => {
         if (!map.has(row.tahun)) map.set(row.tahun, []);
@@ -70,10 +90,24 @@ export default function Home() {
         .sort((a, b) => a.tahun - b.tahun);
     };
 
+    const aggSum = (rows: Array<{ tahun: number; value: number }>) => {
+      const map = new Map<number, number[]>();
+      rows.forEach((row) => {
+        if (!map.has(row.tahun)) map.set(row.tahun, []);
+        map.get(row.tahun)?.push(row.value);
+      });
+      return Array.from(map.entries())
+        .map(([tahun, values]) => ({
+          tahun,
+          value: values.reduce((a, b) => a + b, 0),
+        }))
+        .sort((a, b) => a.tahun - b.tahun);
+    };
+
     return {
-      pkh: agg(predictionRows.pkh || []),
-      kemiskinan_abs: agg(predictionRows.kemiskinan_abs || []),
-      kemiskinan: agg(predictionRows.kemiskinan || []),
+      pkh: aggSum(predictionRows.pkh || []),
+      kemiskinan_abs: aggSum(predictionRows.kemiskinan_abs || []),
+      kemiskinan: aggAvg(predictionRows.kemiskinan || []),
     };
   }, [predictionRows]);
 
@@ -104,12 +138,29 @@ export default function Home() {
     });
   }, [trend]);
 
+  const barChartData = useMemo(() => {
+    if (!summaryRows.length) return [];
+    return summaryRows.map((row) => ({
+      year: row.year,
+      pkh: row.total_penerima_pkh,
+      kemiskinan: row.rata_persen_kemiskinan,
+      miskin: row.total_penduduk_miskin_ribu * 1000,
+    }));
+  }, [summaryRows]);
+
   const compareNextYear = useMemo(() => {
     if (!summary) return null;
     const nextYear = summary.year + 1;
     const predPKH = predictionSummary.pkh.find((row) => row.tahun === nextYear)?.value ?? null;
     const predKemiskinan = predictionSummary.kemiskinan.find((row) => row.tahun === nextYear)?.value ?? null;
     const predAbs = predictionSummary.kemiskinan_abs.find((row) => row.tahun === nextYear)?.value ?? null;
+
+    const label = (pred: number | null, actual: number) => {
+      if (pred === null || Number.isNaN(pred)) return "Tidak tersedia";
+      if (pred > actual) return "Prediksi naik";
+      if (pred < actual) return "Prediksi turun";
+      return "Prediksi stabil";
+    };
 
     return {
       year: summary.year,
@@ -120,8 +171,12 @@ export default function Home() {
       predPKH,
       predKemiskinan,
       predAbs,
+      labelPKH: label(predPKH, summary.total_penerima_pkh),
+      labelKemiskinan: label(predKemiskinan, summary.rata_persen_kemiskinan),
+      labelAbs: label(predAbs, summary.total_penduduk_miskin_ribu),
     };
   }, [summary, predictionSummary]);
+
 
   return (
     <Layout>
@@ -202,7 +257,7 @@ export default function Home() {
           {trendInfo ? (
             <div className="legend">
               <span>
-                {trendInfo.startYear} → {trendInfo.endYear}: {formatFloat(trendInfo.startValue, 2)}% →{" "}
+                {trendInfo.startYear} -> {trendInfo.endYear}: {formatFloat(trendInfo.startValue, 2)}% ->{" "}
                 {formatFloat(trendInfo.endValue, 2)}% (
                 {trendInfo.delta >= 0 ? "+" : ""}
                 {formatFloat(trendInfo.delta, 2)} poin)
@@ -248,28 +303,115 @@ export default function Home() {
           <h3>Ringkasan per Tahun</h3>
         </div>
         <div className="card">
+          {barChartData.length === 0 ? (
+            <div className="empty-state">Data ringkasan belum tersedia.</div>
+          ) : (
+            <div className="bar-grid">
+              <div className="bar-card">
+                <div className="bar-card-title">PKH</div>
+                <div className="mini-bar-chart">
+                  {barChartData.map((row) => {
+                    const maxPKH = Math.max(...barChartData.map((d) => d.pkh));
+                    const pkhHeight = Math.round((row.pkh / (maxPKH || 1)) * 100);
+                    return (
+                      <div key={row.year} className="bar-group">
+                        <div className="bar-stack">
+                          <span
+                            className="bar bar-pkh"
+                            style={{ height: `${pkhHeight}px` }}
+                            data-tooltip={`PKH ${row.year}: ${formatNumber(row.pkh)}`}
+                          />
+                        </div>
+                        <div className="bar-label">{row.year}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="bar-card">
+                <div className="bar-card-title">Kemiskinan %</div>
+                <div className="mini-bar-chart">
+                  {barChartData.map((row) => {
+                    const maxKemiskinan = Math.max(...barChartData.map((d) => d.kemiskinan));
+                    const kemHeight = Math.round((row.kemiskinan / (maxKemiskinan || 1)) * 100);
+                    return (
+                      <div key={row.year} className="bar-group">
+                        <div className="bar-stack">
+                          <span
+                            className="bar bar-kem"
+                            style={{ height: `${kemHeight}px` }}
+                            data-tooltip={`Kemiskinan ${row.year}: ${formatFloat(row.kemiskinan, 2)}%`}
+                          />
+                        </div>
+                        <div className="bar-label">{row.year}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="bar-card">
+                <div className="bar-card-title">Miskin (orang)</div>
+                <div className="mini-bar-chart">
+                  {barChartData.map((row) => {
+                    const maxMiskin = Math.max(...barChartData.map((d) => d.miskin));
+                    const miskinHeight = Math.round((row.miskin / (maxMiskin || 1)) * 100);
+                    return (
+                      <div key={row.year} className="bar-group">
+                        <div className="bar-stack">
+                          <span
+                            className="bar bar-miskin"
+                            style={{ height: `${miskinHeight}px` }}
+                            data-tooltip={`Miskin ${row.year}: ${formatNumber(Math.round(row.miskin))}`}
+                          />
+                        </div>
+                        <div className="bar-label">{row.year}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
                   <th>Tahun</th>
                   <th>PKH</th>
+                  <th>Perubahan</th>
                   <th>Kemiskinan %</th>
+                  <th>Perubahan</th>
                   <th>Miskin (orang)</th>
+                  <th>Perubahan</th>
                 </tr>
               </thead>
               <tbody>
-                {summaryRows.length === 0 ? (
+                {summaryRowsWithYoy.length === 0 ? (
                   <tr>
-                    <td colSpan={4}>Data belum tersedia.</td>
+                    <td colSpan={7}>Data belum tersedia.</td>
                   </tr>
                 ) : (
-                  summaryRows.map((row) => (
+                  summaryRowsWithYoy.map((row) => (
                     <tr key={row.year}>
                       <td>{row.year}</td>
                       <td>{formatNumber(row.total_penerima_pkh)}</td>
+                      <td className={row.yoyPKH === null ? "" : row.yoyPKH >= 0 ? "text-neg" : "text-pos"}>
+                        {row.yoyPKH === null
+                          ? "-"
+                          : `${row.yoyPKH >= 0 ? "+" : ""}${formatNumber(Math.round(row.yoyPKH))}`}
+                      </td>
                       <td>{formatFloat(row.rata_persen_kemiskinan, 2)}</td>
+                      <td className={row.yoyKemiskinan === null ? "" : row.yoyKemiskinan >= 0 ? "text-neg" : "text-pos"}>
+                        {row.yoyKemiskinan === null
+                          ? "-"
+                          : `${row.yoyKemiskinan >= 0 ? "+" : ""}${formatFloat(row.yoyKemiskinan, 2)}`}
+                      </td>
                       <td>{formatRibuToOrang(row.total_penduduk_miskin_ribu)}</td>
+                      <td className={row.yoyAbs === null ? "" : row.yoyAbs >= 0 ? "text-neg" : "text-pos"}>
+                        {row.yoyAbs === null
+                          ? "-"
+                          : `${row.yoyAbs >= 0 ? "+" : ""}${formatRibuToOrang(row.yoyAbs)}`}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -300,19 +442,28 @@ export default function Home() {
                     <td>PKH (penerima)</td>
                     <td>{formatNumber(compareNextYear.actualPKH)}</td>
                     <td>{formatNumber(Math.round(compareNextYear.predPKH))}</td>
-                    <td>{formatNumber(Math.round(compareNextYear.predPKH - compareNextYear.actualPKH))}</td>
+                    <td>
+                      {formatNumber(Math.round(compareNextYear.predPKH - compareNextYear.actualPKH))} (
+                      {compareNextYear.labelPKH})
+                    </td>
                   </tr>
                   <tr>
                     <td>Kemiskinan (%)</td>
                     <td>{formatFloat(compareNextYear.actualKemiskinan, 2)}%</td>
                     <td>{formatFloat(compareNextYear.predKemiskinan ?? 0, 2)}%</td>
-                    <td>{formatFloat((compareNextYear.predKemiskinan ?? 0) - compareNextYear.actualKemiskinan, 2)}</td>
+                    <td>
+                      {formatFloat((compareNextYear.predKemiskinan ?? 0) - compareNextYear.actualKemiskinan, 2)} (
+                      {compareNextYear.labelKemiskinan})
+                    </td>
                   </tr>
                   <tr>
                     <td>Miskin (orang)</td>
                     <td>{formatRibuToOrang(compareNextYear.actualAbs)}</td>
                     <td>{formatRibuToOrang(compareNextYear.predAbs ?? 0)}</td>
-                    <td>{formatRibuToOrang((compareNextYear.predAbs ?? 0) - compareNextYear.actualAbs)}</td>
+                    <td>
+                      {formatRibuToOrang((compareNextYear.predAbs ?? 0) - compareNextYear.actualAbs)} (
+                      {compareNextYear.labelAbs})
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -326,45 +477,6 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="section">
-        <div className="section-title">
-          <h3>Prediksi 5 Tahun (Rata-rata)</h3>
-          <a href="/prediksi" className="badge">
-            Lihat detail prediksi
-          </a>
-        </div>
-        <div className="card">
-          <div className="table-wrap">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Tahun</th>
-                  <th>PKH</th>
-                  <th>Kemiskinan %</th>
-                  <th>Miskin (orang)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {predictionSummary.pkh.length === 0 ? (
-                  <tr>
-                    <td colSpan={4}>Prediksi belum tersedia.</td>
-                  </tr>
-                ) : (
-                  predictionSummary.pkh.map((row, idx) => (
-                    <tr key={row.tahun}>
-                      <td>{row.tahun}</td>
-                      <td>{formatNumber(Math.round(row.value))}</td>
-                      <td>{formatFloat(predictionSummary.kemiskinan[idx]?.value ?? 0, 2)}</td>
-                      <td>{formatRibuToOrang(predictionSummary.kemiskinan_abs[idx]?.value ?? 0)}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          <div className="note">Metode: auto (holt → linear → naive). Rata-rata seluruh kab/kota.</div>
-        </div>
-      </section>
     </Layout>
   );
 }

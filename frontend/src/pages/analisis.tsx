@@ -74,12 +74,13 @@ export default function Analisis() {
       regression?.slope === null || regression?.slope === undefined
         ? null
         : regression.slope > 0
-          ? "PKH naik → kemiskinan cenderung naik"
+          ? "PKH naik -> kemiskinan cenderung naik"
           : regression.slope < 0
-            ? "PKH naik → kemiskinan cenderung turun"
-            : "PKH naik → kemiskinan relatif stabil";
+            ? "PKH naik -> kemiskinan cenderung turun"
+            : "PKH naik -> kemiskinan relatif stabil";
     return { r2, quality, slopeNote };
   }, [regression?.r2, regression?.slope]);
+
 
   return (
     <Layout>
@@ -100,6 +101,31 @@ export default function Analisis() {
         kabkotaOptions={kabkotaOptions}
         showMetric={false}
       />
+
+      <section className="hero">
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Korelasi (r)</span>
+            <div className="kpi-value">
+              {correlation?.r !== null && correlation?.r !== undefined ? formatFloat(correlation.r, 3) : "-"}
+            </div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Regresi (r2)</span>
+            <div className="kpi-value">
+              {regression?.r2 !== null && regression?.r2 !== undefined ? formatFloat(regression.r2, 3) : "-"}
+            </div>
+          </div>
+        </div>
+        <div className="hero-card">
+          <div className="kpi">
+            <span className="kpi-label">Jumlah Titik</span>
+            <div className="kpi-value">{scatter.length || "-"}</div>
+          </div>
+        </div>
+      </section>
 
       <section className="section grid-2">
         <div className="card">
@@ -239,6 +265,8 @@ export default function Analisis() {
           )}
         </div>
       </section>
+
+
     </Layout>
   );
 }

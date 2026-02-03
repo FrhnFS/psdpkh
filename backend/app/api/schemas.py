@@ -12,6 +12,12 @@ class SummaryResponse(BaseResponse):
     data: Optional[dict[str, Any]] = None
 
 
+class SummarySeriesResponse(BaseResponse):
+    start: int
+    end: int
+    data: Optional[list[dict[str, Any]]] = None
+
+
 class TrendResponse(BaseResponse):
     metric: str
     data: Optional[list[dict[str, Any]]] = None
@@ -29,12 +35,31 @@ class MapResponse(BaseResponse):
     data: Optional[list[dict[str, Any]]] = None
 
 
+class VariableResponse(BaseResponse):
+    year: int
+    metric: str
+    data: Optional[list[dict[str, Any]]] = None
+
+
 class CorrelationResponse(BaseResponse):
     year: int
     data: Optional[dict[str, Any]] = None
 
 
 class RegressionResponse(BaseResponse):
+    start: int
+    end: int
+    data: Optional[dict[str, Any]] = None
+
+
+class PanelResponse(BaseResponse):
+    start: int
+    end: int
+    max_lag: int
+    data: Optional[list[dict[str, Any]]] = None
+
+
+class RegressionMultiResponse(BaseResponse):
     start: int
     end: int
     data: Optional[dict[str, Any]] = None
@@ -91,3 +116,10 @@ class PredictionComparisonResponse(BaseResponse):
     best_method: Optional[str] = None
     export_paths: Optional[dict[str, str]] = None
     data: Optional[Any] = None
+
+
+class EvaluationResponse(BaseResponse):
+    metric: str
+    year: int
+    method: str
+    data: Optional[dict[str, Any]] = None
